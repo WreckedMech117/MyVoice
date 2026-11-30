@@ -22,6 +22,11 @@ DLLS = {
 }
 # Names are fixed by the qwen3-tts.cpp loader, whatever quantization they hold.
 MODELS = ("qwen3-tts-0.6b-q8_0.gguf", "qwen3-tts-tokenizer-f16.gguf")
+# MIT notices that must travel with the binaries (staged name -> source).
+LICENSES = {
+    "qwen3-tts.cpp-LICENSE.txt": "LICENSE",
+    "ggml-LICENSE.txt": "ggml/LICENSE",
+}
 
 
 def main() -> int:
@@ -40,6 +45,10 @@ def main() -> int:
         src = variant / name
         shutil.copy2(src, dest / "models" / name)
         print(f"models/{name}  {src.stat().st_size / 2**20:.1f} MB")
+    (dest / "licenses").mkdir(parents=True, exist_ok=True)
+    for name, rel in sorted(LICENSES.items()):
+        shutil.copy2(tree / rel, dest / "licenses" / name)
+        print(f"licenses/{name}")
     return 0
 
 

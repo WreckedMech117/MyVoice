@@ -11,6 +11,11 @@ within the application folder, not in %APPDATA% or other system directories.
 
 Usage:
     python build_portable.py
+    python build_portable.py --reuse-dist   # skip PyInstaller; finish the
+                                            # existing dist/MyVoice (e.g. the
+                                            # one build_release.bat just made,
+                                            # so the zip and the installer hold
+                                            # the same binaries)
 
 Output:
     dist/MyVoice/  - Ready to zip and distribute
@@ -46,6 +51,13 @@ def main():
     print(f"Spec file: {spec_file}")
     print(f"Output directory: {dist_dir}")
     print()
+
+    reuse_dist = "--reuse-dist" in sys.argv[1:]
+    if reuse_dist:
+        print("[1/5] --reuse-dist: keeping the existing build")
+        print("[2/5] --reuse-dist: skipping PyInstaller")
+        print()
+        return _finish_portable(script_dir, project_root, dist_dir)
 
     # Step 1: Clean previous builds
     print("[1/5] Cleaning previous builds...")
@@ -91,6 +103,11 @@ def main():
         return 1
     print()
 
+    return _finish_portable(script_dir, project_root, dist_dir)
+
+
+def _finish_portable(script_dir: Path, project_root: Path, dist_dir: Path) -> int:
+    """Steps 3-5: turn a PyInstaller output folder into the portable layout."""
     # Step 3: Verify build output
     print("[3/5] Verifying build output...")
     exe_path = dist_dir / "MyVoice.exe"
@@ -166,15 +183,23 @@ MyVoice/
 MyVoice uses embedded Qwen3-TTS for voice cloning. Models are downloaded automatically
 on first use. You can choose between two model tiers in Settings > TTS Settings:
 
-- **Quality (1.7B)**: Higher output quality (~3.4 GB VRAM, ~3.4 GB download)
-- **Small (0.6B)**: Lower VRAM requirements (~1.2 GB VRAM, ~1.2 GB download)
+- **Quality (1.7B)**: Best output quality (about 4.8 GB of GPU memory, ~3.4 GB download)
+- **Small (0.6B)**: Lighter (about 2.9 GB of GPU memory, ~1.2 GB download)
 
 Voice cloning features work fully offline after initial model download.
+
+## Lightning mode
+
+Tick the lightning bolt box next to Settings in the main window to switch cloned
+voices to the Lightning engine: about 1.9 GB of GPU memory, made for running
+beside a game on a laptop GPU. Its model ships inside this folder, so it needs
+no download. Untick it to return to the Small or Quality model.
 
 ## Requirements
 
 - Windows 10 or later (64-bit)
-- ~500MB disk space (application)
+- NVIDIA GPU recommended (RTX 30/40/50 series)
+- ~5GB disk space (application)
 - ~1.2-3.5GB additional space (Qwen3-TTS models, depending on quality tier selected)
 
 ## Troubleshooting
@@ -195,7 +220,7 @@ Voice cloning features work fully offline after initial model download.
 
 ## Support
 
-For issues and updates, visit: https://github.com/myvoice/myvoice
+For issues and updates, visit: https://github.com/WreckedMech117/MyVoice
 
 ---
 

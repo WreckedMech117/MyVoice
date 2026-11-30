@@ -4,7 +4,7 @@ MyVoice is a Windows desktop application that enables mute individuals and conte
 
 ## Download
 
-**[Download MyVoice Installer (v2.3.0)](https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.3.0.exe)** — single-executable installer with bundled Python environment. Recommended for most users.
+**[Download MyVoice Installer (v2.4.0)](https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.0.exe)** — single-executable installer with bundled Python environment. Recommended for most users.
 
 For the portable .zip, system requirements, and the feature guide, visit **[myvoicetts.com](https://myvoicetts.com)**.
 
@@ -29,6 +29,18 @@ For the portable .zip, system requirements, and the feature guide, visit **[myvo
 | ![Voices](ApplicationPhotos/MyVoice-Settings_Voices.png) | ![Audio](ApplicationPhotos/MyVoice-Settings_Audio.png) | ![TTS](ApplicationPhotos/MyVoice-Settings_TTS.png) | ![Interface](ApplicationPhotos/MyVoice-Settings_Interface.png) | ![QuickSpeak](ApplicationPhotos/MyVoice-Settings_QuickSpeak.png) |
 
 </details>
+
+## What's New in 2.4.0
+
+**Lightning mode**: a lighter engine for running MyVoice beside a game. Tick the ⚡ box next to Settings and cloned and Voice Design Studio voices use about **1.9 GB of GPU memory**, against 2.9 GB (Small) or 4.8 GB (Quality).
+
+- **Lightning mode (⚡)** — the same Qwen3-TTS 0.6B model, 4-bit, running on [qwen3-tts.cpp](https://github.com/predict-woo/qwen3-tts.cpp). One model sits on the GPU at a time: ticking the box unloads the standard model, and a bundled voice or Voice Design line swaps the standard model back in for that line. The installer has a Lightning choice that sets it up for you.
+- **A stalled generation no longer crashes the app** — MyVoice used to retry on a model that was still busy, which could take the whole process down. It now tells you the engine is busy instead.
+- **No more "Unknown session" error** on Stop and Clear Comms.
+- **Replay and Clear Comms** no longer re-point your monitor device, and Clear Comms now interrupts streaming speech.
+- **Local API** — fixed a failure to start in the installed (windowed) app.
+- **Log file stays small** — `myvoice.log` now rotates at 5 MB instead of growing without limit.
+- **Smaller fixes** — generated text stays in the box (greyed) instead of being cleared; Generate no longer reports completion early; the model choices in Settings and the installer show measured GPU memory use.
 
 ## What's New in 2.3.0
 
@@ -63,6 +75,7 @@ Speech starts **2–3× sooner**. First audio now lands in about 1–2 seconds o
 - **Quick Speak**: Configure common phrases for instant generation
 - **Virtual Microphone**: Route speech directly to Discord, Zoom, Teams, and other apps
 - **Live Streaming Playback**: Audio begins playing within 1–3 seconds and streams as it's generated — real-time pacing for natural voice chat instead of waiting for the full clip
+- **Lightning Mode**: A ⚡ box in the main window switches cloned and Studio voices to a lighter engine (about 1.9 GB of GPU memory) for running beside games
 - **Local HTTP API**: Opt-in localhost server (`/v1/audio/speech`, `/v1/voices`, `/v1/models`) so other apps on your PC can drive MyVoice
 - **Audio Transcription**: Automatic transcription using OpenAI Whisper
 - **Always-On-Top Window**: Compact 400x188px interface stays visible during voice chats
@@ -72,8 +85,8 @@ Speech starts **2–3× sooner**. First audio now lands in about 1–2 seconds o
 
 - **Operating System**: Windows 10 (1903+) or Windows 11 (64-bit)
 - **Memory**: 16GB RAM recommended (8GB minimum - may experience slower model switching)
-- **Storage**: 8GB free space
-  - Installation: ~2GB
+- **Storage**: 10GB free space
+  - Installation: ~5GB
   - Qwen3-TTS models: ~1.2GB (Small) / ~3.4GB (Quality) — the installer pre-downloads the tier you pick; the portable .zip downloads on first use
   - Whisper models: ~1-3GB (downloaded on first use)
 - **Processor**: CPU-only supported (GPU optional for faster inference)
@@ -376,6 +389,7 @@ See LICENSE file for details.
 - **Qwen3-TTS**: Text-to-speech models (Base, CustomVoice, VoiceDesign)
 - **OpenAI Whisper**: Speech recognition and transcription
 - **PyQt6**: Cross-platform GUI framework
+- **[qwen3-tts.cpp](https://github.com/predict-woo/qwen3-tts.cpp)** and **ggml**: The engine behind Lightning mode
 
 ### Special Thanks
 
@@ -387,5 +401,5 @@ MyVoice would not be possible without **VB-Cable** by VB-Audio. Their virtual au
 
 ## Version
 
-Current version: **2.3.0**
+Current version: **2.4.0**
 ---
