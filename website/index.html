@@ -121,6 +121,11 @@
                     <p>Let other apps on your PC drive MyVoice &mdash; stream deck macros, chat bots, accessibility tools. An opt-in HTTP server (<code>/v1/audio/speech</code>, <code>/v1/voices</code>, <code>/v1/models</code>) bound to localhost with a bearer key; off by default.</p>
                 </div>
                 <div class="feature-card">
+                    <div class="feature-icon">&#127918;</div>
+                    <h3>Lightning Mode</h3>
+                    <p>Tick the &#9889; box to switch cloned and Voice Design Studio voices to a lighter engine built to run beside a game. About 1.9 GB of GPU memory, against 2.9 GB (Small) or 4.8 GB (Quality) &mdash; tested on a gaming laptop.</p>
+                </div>
+                <div class="feature-card">
                     <div class="feature-icon">&#128293;</div>
                     <h3>GPU-Accelerated</h3>
                     <p>Compiled inference + a persistent on-disk cache deliver near-instant warmups on RTX 30/40/50 series. The first launch primes the cache; every run after loads in seconds.</p>
@@ -184,15 +189,15 @@
             <div class="section-header">
                 <h2>Download MyVoice</h2>
                 <p>Free, open-source, and ready to use</p>
-                <p class="update-date">Updated September 14th, 2026 - Version 2.3.0</p>
+                <p class="update-date">Updated November 30th, 2026 - Version 2.4.0</p>
                 <div class="whats-new">
-                    <h4>What&rsquo;s new in 2.3.0</h4>
+                    <h4>What&rsquo;s new in 2.4.0</h4>
                     <ul>
-                        <li><strong>Speech starts 2&ndash;3&times; sooner</strong> &mdash; first audio in about 1&ndash;2 seconds on a modern GPU, ~3 seconds on an RTX 3060, down from ~5.</li>
-                        <li><strong>No cold-start penalty on your first click</strong> &mdash; the engine warms up in the background at launch and when you switch model quality.</li>
-                        <li><strong>Cleaner streaming</strong> &mdash; the clicks between streamed chunks are gone, fixed at the source rather than smoothed over.</li>
-                        <li><strong>Local API</strong> (opt-in) &mdash; drive MyVoice from other apps on your PC. See Powerful Features above.</li>
-                        <li><strong>Close-to-tray toggle</strong>, Stop now halts every playback mode, and bundled voices are ready immediately after install.</li>
+                        <li><strong>Lightning mode</strong> &mdash; a new &#9889; box in the main window switches cloned and Studio voices to a lighter engine that fits beside a game: about 1.9 GB of GPU memory instead of 2.9&ndash;4.8 GB. The installer can set it up for you.</li>
+                        <li><strong>Steadier under pressure</strong> &mdash; a generation that stalls no longer takes the app down with it, and Stop and Clear Comms no longer raise an &ldquo;Unknown session&rdquo; error.</li>
+                        <li><strong>Replay and Clear Comms fixes</strong> &mdash; they no longer switch your monitor device, and Clear Comms now cuts off streaming speech.</li>
+                        <li><strong>Local API</strong> &mdash; fixed a failure to start in the installed app.</li>
+                        <li><strong>Smaller things</strong> &mdash; your text stays in the box (greyed) after you generate, the log file no longer grows without limit, and the model choices show their real GPU memory use.</li>
                     </ul>
                 </div>
             </div>
@@ -201,7 +206,7 @@
                     <div class="download-icon">&#128230;</div>
                     <h3>Installer Version</h3>
                     <p>Single executable installer with bundled Python environment. Best for most users.</p>
-                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.3.0.exe" class="btn btn-primary">
+                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.0.exe" class="btn btn-primary">
                         <span>&#11015;</span> Download Installer (.exe)
                     </a>
                 </div>
@@ -209,7 +214,7 @@
                     <div class="download-icon">&#128193;</div>
                     <h3>Portable Version</h3>
                     <p>No installation required. Extract the .zip and run from any location.</p>
-                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoiceV2.3.0Portable.zip" class="btn btn-secondary">
+                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoiceV2.4.0Portable.zip" class="btn btn-secondary">
                         <span>&#11015;</span> Download Portable (.zip)
                     </a>
                 </div>
@@ -229,7 +234,7 @@
                     </div>
                     <div class="requirement-item">
                         <strong>Storage</strong>
-                        8GB free space
+                        10GB free space
                     </div>
                     <div class="requirement-item">
                         <strong>Audio</strong>
@@ -268,8 +273,8 @@
                     <p>Cross-platform GUI framework</p>
                 </div>
                 <div class="credit-card">
-                    <h4>PyTorch</h4>
-                    <p>Machine learning framework</p>
+                    <h4>PyTorch &amp; GGML</h4>
+                    <p>Machine learning runtimes; <a href="https://github.com/predict-woo/qwen3-tts.cpp" target="_blank" rel="noopener">qwen3-tts.cpp</a> on GGML powers Lightning mode</p>
                 </div>
             </div>
 

@@ -252,7 +252,7 @@ else:
 lightning_src = project_root / 'lightning'
 lightning_datas = []
 if lightning_src.exists():
-    for _sub in ('bin', 'models'):
+    for _sub in ('bin', 'models', 'licenses'):
         for _f in sorted((lightning_src / _sub).glob('*')):
             if _f.is_file():
                 lightning_datas.append((str(_f), f'lightning/{_sub}'))

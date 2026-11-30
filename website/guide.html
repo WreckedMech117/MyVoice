@@ -50,7 +50,7 @@
                 <div class="note-card warning">
                     <div class="note-icon">&#9888;</div>
                     <h3>First-Time Startup</h3>
-                    <p>The <strong>installer pre-downloads</strong> the Qwen3-TTS model tier you choose (about 1.2GB for Small, 3.4GB for Quality), so your first generation is ready to go. The <strong>portable .zip</strong> downloads the model the first time you generate speech, which may take several minutes depending on your connection.</p>
+                    <p>The <strong>installer pre-downloads</strong> the Qwen3-TTS model tier you choose (about 1.2GB for Small, 3.4GB for Quality), so your first generation is ready to go. Choosing <strong>Lightning</strong> in the installer downloads the Small tier and starts the app with &#9889; ticked. The <strong>portable .zip</strong> downloads the model the first time you generate speech, which may take several minutes depending on your connection.</p>
                     <p class="note-detail">Either way it is a one-time download; models are cached locally and everything runs offline afterwards.</p>
                 </div>
                 <div class="note-card info">
@@ -96,6 +96,7 @@
                         <li><strong>Generate:</strong> Create speech from your text</li>
                         <li><strong>Replay:</strong> Replay the last generated audio</li>
                         <li><strong>Quick Speak:</strong> Access saved phrases</li>
+                        <li><strong>&#9889; Lightning mode:</strong> The box next to Settings. Tick it to speak cloned and Voice Design Studio voices with a lighter engine (about 1.9 GB of GPU memory) made for running beside a game; untick it to go back to the Small or Quality model. Bundled voices and Voice Design still use the standard model; MyVoice swaps the two engines for you so only one is on the GPU at a time.</li>
                         <li><strong>Clear:</strong> Clears text (or appends apostrophe ' for Quick Speak)</li>
                     </ul>
                 </div>
@@ -166,7 +167,7 @@
                 </div>
                 <div class="feature-content">
                     <h3>TTS Parameters</h3>
-                    <p>Advanced settings for controlling speech generation quality and performance. Includes <strong>model size switching</strong> to balance between quality and speed. Most users can leave these at default values.</p>
+                    <p>Advanced settings for controlling speech generation quality and performance. Includes <strong>model size switching</strong> between Small (about 2.9 GB of GPU memory) and Quality (about 4.8 GB). For the lightest option, use the &#9889; Lightning box in the main window instead (about 1.9 GB). Most users can leave these at default values.</p>
                 </div>
             </div>
         </div>
