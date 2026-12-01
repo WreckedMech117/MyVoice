@@ -118,7 +118,7 @@
                 <div class="feature-card">
                     <div class="feature-icon">&#128268;</div>
                     <h3>Local API</h3>
-                    <p>Let other apps on your PC drive MyVoice &mdash; stream deck macros, chat bots, accessibility tools. An opt-in HTTP server (<code>/v1/audio/speech</code>, <code>/v1/voices</code>, <code>/v1/models</code>) bound to localhost with a bearer key; off by default.</p>
+                    <p>Let other apps on your PC drive MyVoice &mdash; stream deck macros, chat bots, accessibility tools. An opt-in HTTP server (<code>/v1/audio/speech</code>, <code>/v1/voices</code>, <code>/v1/models</code>) bound to localhost with a bearer key; off by default. Works with every voice in your library.</p>
                 </div>
                 <div class="feature-card">
                     <div class="feature-icon">&#127918;</div>
@@ -189,14 +189,14 @@
             <div class="section-header">
                 <h2>Download MyVoice</h2>
                 <p>Free, open-source, and ready to use</p>
-                <p class="update-date">Updated November 30th, 2026 - Version 2.4.0</p>
+                <p class="update-date">Updated November 30th, 2026 - Version 2.4.1</p>
                 <div class="whats-new">
-                    <h4>What&rsquo;s new in 2.4.0</h4>
+                    <h4>What&rsquo;s new in 2.4</h4>
                     <ul>
                         <li><strong>Lightning mode</strong> &mdash; a new &#9889; box in the main window switches cloned and Studio voices to a lighter engine that fits beside a game: about 1.9 GB of GPU memory instead of 2.9&ndash;4.8 GB. The installer can set it up for you.</li>
                         <li><strong>Steadier under pressure</strong> &mdash; a generation that stalls no longer takes the app down with it, and Stop and Clear Comms no longer raise an &ldquo;Unknown session&rdquo; error.</li>
                         <li><strong>Replay and Clear Comms fixes</strong> &mdash; they no longer switch your monitor device, and Clear Comms now cuts off streaming speech.</li>
-                        <li><strong>Local API</strong> &mdash; fixed a failure to start in the installed app.</li>
+                        <li><strong>Local API</strong> &mdash; now speaks every voice in your library (cloned and Studio voices used to be refused), starts correctly in the installed app, and gains a voice rescan, a model unload to free the GPU, and an optional seed for repeatable takes.</li>
                         <li><strong>Smaller things</strong> &mdash; your text stays in the box (greyed) after you generate, the log file no longer grows without limit, and the model choices show their real GPU memory use.</li>
                     </ul>
                 </div>
@@ -206,7 +206,7 @@
                     <div class="download-icon">&#128230;</div>
                     <h3>Installer Version</h3>
                     <p>Single executable installer with bundled Python environment. Best for most users.</p>
-                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.0.exe" class="btn btn-primary">
+                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.1.exe" class="btn btn-primary">
                         <span>&#11015;</span> Download Installer (.exe)
                     </a>
                 </div>
@@ -214,7 +214,7 @@
                     <div class="download-icon">&#128193;</div>
                     <h3>Portable Version</h3>
                     <p>No installation required. Extract the .zip and run from any location.</p>
-                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoiceV2.4.0Portable.zip" class="btn btn-secondary">
+                    <a href="https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoiceV2.4.1Portable.zip" class="btn btn-secondary">
                         <span>&#11015;</span> Download Portable (.zip)
                     </a>
                 </div>

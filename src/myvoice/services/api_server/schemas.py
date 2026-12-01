@@ -32,6 +32,10 @@ class SpeechRequest(BaseModel):
     # Accepted for client-compat; only 1.0 applied in v1 (see resolve note).
     speed: float = Field(default=1.0, ge=0.25, le=4.0)
     stream: bool = False
+    # MyVoice extension. The same request with the same seed repeats on the
+    # same machine, model tier, engine and ``stream`` setting. Omitted = a
+    # fresh take every time.
+    seed: Optional[int] = Field(default=None, ge=0, le=2**32 - 1)
 
 
 class VoiceItem(BaseModel):
@@ -60,9 +64,9 @@ class ModelsResponse(BaseModel):
 def resolve_voice(voice_manager, name: str) -> Optional[str]:
     """Map an OpenAI ``voice`` string to a MyVoice profile name.
 
-    The ``voice`` string is the dict **key** in ``get_valid_profiles()`` and
-    is passed verbatim as ``speaker=`` to ``generate_custom_voice``. Returns
-    the canonical name on a match, else ``None`` (route -> 400).
+    The ``voice`` string is the dict **key** in ``get_valid_profiles()``; the
+    route looks the profile up under it and picks the generation call by voice
+    type. Returns the canonical name on a match, else ``None`` (route -> 400).
 
     Backed by ``get_valid_profiles()`` (bundled + valid clones) so we never
     advertise or accept a broken profile (tech-spec F3).

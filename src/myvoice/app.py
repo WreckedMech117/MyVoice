@@ -5636,6 +5636,15 @@ class MyVoiceApp(QObject):
         except Exception as e:
             self.logger.error(f"Error handling voice refresh: {e}")
 
+    def refresh_voice_lists(self) -> None:
+        """Redraw the voice lists after a rescan nobody clicked for (the local
+        API's ``POST /v1/voices/rescan``). No notification: the user did not
+        ask for anything."""
+        window = self._main_window
+        dialog = getattr(window, 'settings_dialog', None) if window else None
+        if dialog:
+            dialog.refresh_voice_list()
+
     def _on_voice_refresh_complete(self, scan_results):
         """Handle successful voice refresh."""
         valid_profiles = scan_results.get("valid_profiles", 0)

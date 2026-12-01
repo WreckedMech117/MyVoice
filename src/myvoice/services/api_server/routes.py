@@ -1,7 +1,8 @@
 """HTTP routes for the local TTS API.
 
 OpenAI ``/v1/audio/speech`` (buffered + chunked streaming) plus the metadata
-routes ``/v1/voices``, ``/v1/models``, and ``/health``.
+routes ``/v1/voices``, ``/v1/models``, and ``/health``, and two MyVoice
+extensions: ``POST /v1/voices/rescan`` and ``POST /v1/models/unload``.
 
 Runtime collaborators are read from ``request.app.state`` (populated by
 :func:`app_factory.build_app`):
@@ -60,6 +61,10 @@ def build_routers():
         mapped = resolve_voice(state.voice_manager, req.voice)
         if mapped is None:
             raise HTTPException(status_code=400, detail=f"Unknown voice: {req.voice!r}")
+        profile = state.voice_manager.get_valid_profiles()[mapped]
+        problem = _unservable_reason(mapped, profile)
+        if problem is not None:
+            raise HTTPException(status_code=400, detail=problem)
 
         # v1 honors only speed=1.0; accept-and-ignore otherwise (F5) so stock
         # OpenAI clients that always send speed are not rejected.
@@ -76,17 +81,48 @@ def build_routers():
                     status_code=400,
                     detail="response_format 'wav' is not supported with stream=true",
                 )
-            return _streaming_response(request, req, mapped)
+            return _streaming_response(request, req, mapped, profile)
 
-        return await _buffered_response(state, req, mapped)
+        return await _buffered_response(state, req, mapped, profile)
 
     @v1.get("/voices")
     async def list_voices(request: Request):
         return build_voices_response(request.app.state.voice_manager)
 
+    @v1.post("/voices/rescan")
+    async def rescan_voices(request: Request):
+        """Re-read the voice folders, so voices added on disk since launch can
+        be used without a click in the app. Returns the refreshed list."""
+        state = request.app.state
+        try:
+            await state.voice_manager.force_rescan()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Voice rescan raised")
+            raise HTTPException(status_code=500, detail=f"Rescan failed: {exc}") from exc
+        refresh = getattr(state.app_ref, "refresh_voice_lists", None)
+        if refresh is not None:
+            try:
+                refresh()
+            except Exception:  # noqa: BLE001 - the rescan itself succeeded
+                logger.exception("Voice list refresh after API rescan raised")
+        return build_voices_response(state.voice_manager)
+
     @v1.get("/models")
     async def list_models():
         return build_models_response()
+
+    @v1.post("/models/unload")
+    async def unload_models(request: Request):
+        """Free the GPU. Waits for a line in flight; the next speech request
+        loads the model again (and pays that load time)."""
+        try:
+            ok, reason = await request.app.state.tts_service.unload_models()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Model unload raised")
+            raise HTTPException(status_code=500, detail=f"Unload failed: {exc}") from exc
+        if not ok:
+            raise HTTPException(status_code=409, detail=reason)
+        return {"status": "unloaded", **_gpu_memory_report()}
 
     @meta.get("/health")
     async def health():
@@ -95,17 +131,113 @@ def build_routers():
     return v1, meta
 
 
-async def _buffered_response(state, req: SpeechRequest, mapped: str) -> Response:
-    """Whole-clip path: generate (BATCH), encode off-loop, return bytes."""
+def _gpu_memory_report() -> dict:
+    """What this process still holds on the GPU through PyTorch, in MB, so a
+    client can see what an unload left behind. Empty when there is no CUDA
+    device. (The Lightning engine's memory is outside PyTorch and is fully
+    released by its unload.)"""
     try:
-        resp = await state.tts_service.generate_custom_voice(
-            text=req.input,
-            speaker=mapped,
-            streaming=False,
+        import torch
+
+        if not torch.cuda.is_available():
+            return {}
+        return {
+            "torch_allocated_mb": round(torch.cuda.memory_allocated() / 2**20),
+            "torch_reserved_mb": round(torch.cuda.memory_reserved() / 2**20),
+        }
+    except Exception:  # noqa: BLE001 - a read-out must not fail the unload
+        return {}
+
+
+def _voice_type_value(profile) -> str:
+    voice_type = getattr(profile, "voice_type", None)
+    return str(getattr(voice_type, "value", voice_type) or "").lower()
+
+
+def _unservable_reason(name: str, profile):
+    """Why this profile cannot be spoken, or None. Checked before any
+    generation starts so the client gets a 400 naming the problem."""
+    kind = _voice_type_value(profile)
+    if kind == "optimized" and not (
+        getattr(profile, "checkpoint_path", None) and getattr(profile, "speaker_name", None)
+    ):
+        return f"Voice {name!r} is missing its checkpoint or speaker name"
+    if kind == "embedding" and not getattr(profile, "checkpoint_path", None):
+        return f"Voice {name!r} is missing its embedding file"
+    return None
+
+
+def _generate_for_profile(
+    tts_service, name: str, profile, text: str, streaming: bool, session_id: str,
+    seed=None,
+):
+    """Start the generation that matches the profile's voice type.
+
+    Mirrors the desktop dispatch in ``MyVoiceApp`` (one model per voice type):
+    bundled -> CustomVoice, designed -> VoiceDesign (or Base when saved as a
+    clone), optimized -> its checkpoint, embedding (Voice Design Studio) and
+    cloned -> Base. The API has no emotion control, so every voice is spoken
+    neutral. Returns the awaitable; the caller awaits or schedules it.
+    """
+    kind = _voice_type_value(profile)
+    common = dict(text=text, streaming=streaming, session_id=session_id)
+    if seed is not None:
+        common["seed"] = seed
+
+    if kind == "bundled":
+        # The profile's key is the CustomVoice speaker name.
+        return tts_service.generate_custom_voice(speaker=name, **common)
+
+    if kind == "designed":
+        description = getattr(profile, "transcription", None)
+        if description:
+            return tts_service.generate_voice_design(voice_description=description, **common)
+        return tts_service.generate_voice_clone(
+            ref_audio=profile.file_path, ref_text="", x_vector_only_mode=True, **common
+        )
+
+    if kind == "optimized":
+        return tts_service.generate_optimized_voice(
+            checkpoint_path=profile.checkpoint_path,
+            speaker_name=profile.speaker_name,
+            **common,
+        )
+
+    if kind == "embedding":
+        return tts_service.generate_with_embedding(
+            embedding_path=profile.checkpoint_path, emotion="neutral", **common
+        )
+
+    # Cloned: accent-matching mode when the clip has a transcript.
+    ref_text = getattr(profile, "transcription", None) or ""
+    return tts_service.generate_voice_clone(
+        ref_audio=profile.file_path,
+        ref_text=ref_text,
+        x_vector_only_mode=not ref_text,
+        **common,
+    )
+
+
+async def _buffered_response(state, req: SpeechRequest, mapped: str, profile) -> Response:
+    """Whole-clip path: generate (BATCH), encode off-loop, return bytes."""
+    # Registered as API-origin even though nothing subscribes: an engine that
+    # emits progressive chunks whatever ``streaming`` says (Lightning) then has
+    # them dropped at the gate instead of played on the desktop audio device.
+    sid = secrets.token_hex(8)
+    api_sessions = getattr(getattr(state, "app_ref", None), "_api_origin_sessions", None)
+    if api_sessions is not None:
+        api_sessions.add(sid)
+    try:
+        resp = await _generate_for_profile(
+            state.tts_service, mapped, profile, req.input, streaming=False,
+            session_id=sid, seed=req.seed,
         )
     except Exception as exc:  # noqa: BLE001 - surface any engine failure as 500
         logger.exception("Buffered generation raised")
         raise HTTPException(status_code=500, detail=f"Generation failed: {exc}") from exc
+    finally:
+        if api_sessions is not None:
+            api_sessions.discard(sid)
 
     if not getattr(resp, "success", False) or resp.audio_data is None:
         detail = getattr(resp, "error_message", None) or "Generation failed"
@@ -118,7 +250,9 @@ async def _buffered_response(state, req: SpeechRequest, mapped: str) -> Response
     return Response(content=payload, media_type=media_type)
 
 
-def _streaming_response(request: Request, req: SpeechRequest, mapped: str) -> StreamingResponse:
+def _streaming_response(
+    request: Request, req: SpeechRequest, mapped: str, profile
+) -> StreamingResponse:
     """Chunked path: subscribe to the StreamHub and fan the API session out.
 
     Registers an API-origin ``session_id`` so the progressive-chunk handler
@@ -134,11 +268,9 @@ def _streaming_response(request: Request, req: SpeechRequest, mapped: str) -> St
     queue = app_ref._stream_hub.subscribe(sid)
 
     gen_task = asyncio.ensure_future(
-        state.tts_service.generate_custom_voice(
-            text=req.input,
-            speaker=mapped,
-            streaming=True,
-            session_id=sid,
+        _generate_for_profile(
+            state.tts_service, mapped, profile, req.input, streaming=True,
+            session_id=sid, seed=req.seed,
         )
     )
     if controller is not None:

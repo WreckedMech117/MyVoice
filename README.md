@@ -4,7 +4,7 @@ MyVoice is a Windows desktop application that enables mute individuals and conte
 
 ## Download
 
-**[Download MyVoice Installer (v2.4.0)](https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.0.exe)** — single-executable installer with bundled Python environment. Recommended for most users.
+**[Download MyVoice Installer (v2.4.1)](https://f005.backblazeb2.com/file/MyVoiceTTS-Installers/MyVoice-Setup-v2.4.1.exe)** — single-executable installer with bundled Python environment. Recommended for most users.
 
 For the portable .zip, system requirements, and the feature guide, visit **[myvoicetts.com](https://myvoicetts.com)**.
 
@@ -29,6 +29,12 @@ For the portable .zip, system requirements, and the feature guide, visit **[myvo
 | ![Voices](ApplicationPhotos/MyVoice-Settings_Voices.png) | ![Audio](ApplicationPhotos/MyVoice-Settings_Audio.png) | ![TTS](ApplicationPhotos/MyVoice-Settings_TTS.png) | ![Interface](ApplicationPhotos/MyVoice-Settings_Interface.png) | ![QuickSpeak](ApplicationPhotos/MyVoice-Settings_QuickSpeak.png) |
 
 </details>
+
+## What's New in 2.4.1
+
+- **Local API speaks every voice type** — cloned, Voice Design Studio, designed and optimized voices used to fail with "Unsupported speakers"; only bundled voices worked. The API now picks the model by voice type, as the desktop app does.
+- **Local API additions** — `POST /v1/voices/rescan` (pick up voices added on disk), `POST /v1/models/unload` (free the GPU; the next request reloads), and an optional `seed` on `/v1/audio/speech` (the same request and seed repeat on the same machine, model and `stream` setting).
+- **Licence notices for Lightning mode** — `THIRD-PARTY-NOTICES.txt` now ships with the installer and the portable zip (qwen3-tts.cpp, ggml, and the converted Qwen3-TTS weights). 2.4.0 left it out.
 
 ## What's New in 2.4.0
 
@@ -76,7 +82,7 @@ Speech starts **2–3× sooner**. First audio now lands in about 1–2 seconds o
 - **Virtual Microphone**: Route speech directly to Discord, Zoom, Teams, and other apps
 - **Live Streaming Playback**: Audio begins playing within 1–3 seconds and streams as it's generated — real-time pacing for natural voice chat instead of waiting for the full clip
 - **Lightning Mode**: A ⚡ box in the main window switches cloned and Studio voices to a lighter engine (about 1.9 GB of GPU memory) for running beside games
-- **Local HTTP API**: Opt-in localhost server (`/v1/audio/speech`, `/v1/voices`, `/v1/models`) so other apps on your PC can drive MyVoice
+- **Local HTTP API**: Opt-in localhost server (`/v1/audio/speech` with optional `seed`, `/v1/voices`, `/v1/voices/rescan`, `/v1/models`, `/v1/models/unload`) so other apps on your PC can drive MyVoice with any voice in your library
 - **Audio Transcription**: Automatic transcription using OpenAI Whisper
 - **Always-On-Top Window**: Compact 400x188px interface stays visible during voice chats
 - **Fully Offline**: After initial setup, no internet connection required
@@ -401,5 +407,5 @@ MyVoice would not be possible without **VB-Cable** by VB-Audio. Their virtual au
 
 ## Version
 
-Current version: **2.4.0**
+Current version: **2.4.1**
 ---

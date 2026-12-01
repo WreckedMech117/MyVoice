@@ -172,6 +172,7 @@ class LightningEngine:
         self._lib: Optional[C.CDLL] = None
         self._handle: Optional[int] = None
         self._lock = threading.Lock()
+        self._can_seed = False
         self._dll_dir_handles: list = []
 
     @property
@@ -220,6 +221,11 @@ class LightningEngine:
         lib.qwen3_tts_create.restype = C.c_void_p
         lib.qwen3_tts_destroy.argtypes = [C.c_void_p]
         lib.qwen3_tts_destroy.restype = None
+        # Added by the MyVoice patch; absent from an unpatched or older DLL.
+        self._can_seed = hasattr(lib, "qwen3_tts_set_seed")
+        if self._can_seed:
+            lib.qwen3_tts_set_seed.argtypes = [C.c_void_p, C.c_uint32]
+            lib.qwen3_tts_set_seed.restype = None
         lib.qwen3_tts_get_error.argtypes = [C.c_void_p]
         lib.qwen3_tts_get_error.restype = C.c_char_p
         lib.qwen3_tts_free_audio.argtypes = [C.POINTER(_Audio)]
@@ -250,6 +256,17 @@ class LightningEngine:
         params.ref_code_path = _path_bytes(ref_code_path) if ref_code_path else None
         return params
 
+    def _apply_seed(self, seed: Optional[int]) -> None:
+        """Reseed the sampler for the next line. Caller holds ``_lock``."""
+        if seed is None:
+            return
+        if not self._can_seed:
+            raise LightningError(
+                "This Lightning engine build cannot take a seed "
+                "(qwen3_tts_set_seed is missing from qwen3tts.dll)."
+            )
+        self._lib.qwen3_tts_set_seed(self._handle, int(seed) & 0xFFFFFFFF)
+
     def _last_error(self) -> str:
         raw = self._lib.qwen3_tts_get_error(self._handle)
         return raw.decode("utf-8", "replace") if raw else "unknown error"
@@ -269,6 +286,7 @@ class LightningEngine:
         ref_text: str,
         on_chunk: Callable[[np.ndarray], bool],
         ref_code_path: Optional[Path] = None,
+        seed: Optional[int] = None,
     ) -> np.ndarray:
         """Speak ``text`` in the voice and accent of the reference, streaming.
 
@@ -295,6 +313,7 @@ class LightningEngine:
 
             callback = _StreamCallback(_on_native_chunk)
             params = self._params(ref_code_path)
+            self._apply_seed(seed)
             result = self._lib.qwen3_tts_synthesize_in_context_streaming(
                 self._handle, text.encode("utf-8"), _path_bytes(ref_audio),
                 ref_text.encode("utf-8"), C.byref(params), callback, None,
@@ -307,7 +326,9 @@ class LightningEngine:
                 raise LightningError(f"Lightning generation failed: {self._last_error()}")
             return self._take_audio(result)
 
-    def synthesize_xvector(self, text: str, ref_audio: Path) -> np.ndarray:
+    def synthesize_xvector(
+        self, text: str, ref_audio: Path, seed: Optional[int] = None
+    ) -> np.ndarray:
         """Speak ``text`` in the timbre of the reference (no transcript needed).
 
         Not streamed: the C API has no streaming entry point for this mode, so
@@ -325,6 +346,7 @@ class LightningEngine:
                     f"Lightning could not read the reference audio: {self._last_error()}"
                 )
             params = self._params(None)
+            self._apply_seed(seed)
             result = self._lib.qwen3_tts_synthesize_with_embedding(
                 self._handle, text.encode("utf-8"), embedding, n, C.byref(params)
             )
