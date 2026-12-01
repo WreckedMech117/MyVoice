@@ -49,6 +49,9 @@ def main() -> int:
     for name, rel in sorted(LICENSES.items()):
         shutil.copy2(tree / rel, dest / "licenses" / name)
         print(f"licenses/{name}")
+    notices = dest.parent / "THIRD-PARTY-NOTICES.txt"
+    shutil.copy2(notices, dest / "licenses" / notices.name)
+    print(f"licenses/{notices.name}")
     return 0
 
 

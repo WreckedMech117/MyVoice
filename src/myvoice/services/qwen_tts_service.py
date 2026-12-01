@@ -334,6 +334,10 @@ class QwenTTSRequest:
     # carries it — enabling the HTTP API to correlate its stream deterministically.
     # None (default) preserves the existing auto-generate behavior.
     session_id: Optional[str] = None
+    # Sampling seed (local API). When set, the token sampler is reseeded just
+    # before this request generates, so the same request on the same machine,
+    # model and streaming mode repeats. None = fresh randomness, as before.
+    seed: Optional[int] = None
     # Story 20.2 AC #2 — per-generation audio-output suppression. See the
     # class docstring. Read ONLY through
     # ``QwenTTSService._audio_chunk_sink(request)``; no emit site may consult
@@ -1185,6 +1189,7 @@ class QwenTTSService(BaseService):
         emotion_preset: Optional[str] = None,
         streaming: bool = True,
         session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Generate speech using CustomVoice model with bundled speakers.
@@ -1218,6 +1223,7 @@ class QwenTTSService(BaseService):
             instruct=instruct,
             streaming=streaming,
             session_id=session_id,
+            seed=seed,
         )
 
         # Story 16.6: route every public entry through the three-mode dispatch
@@ -1235,6 +1241,8 @@ class QwenTTSService(BaseService):
         language: str = "Auto",
         instruct: Optional[str] = None,
         streaming: bool = True,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Generate speech using VoiceDesign model with text description.
@@ -1256,6 +1264,8 @@ class QwenTTSService(BaseService):
             voice_description=voice_description,
             instruct=instruct,
             streaming=streaming,
+            session_id=session_id,
+            seed=seed,
         )
 
         # Story 16.6: route through the three-mode dispatch fork.
@@ -2920,6 +2930,8 @@ class QwenTTSService(BaseService):
         language: str = "Auto",
         streaming: bool = True,
         x_vector_only_mode: bool = False,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Generate speech using Base model with voice cloning.
@@ -2952,6 +2964,8 @@ class QwenTTSService(BaseService):
             ref_text=ref_text,
             x_vector_only_mode=x_vector_only_mode,
             streaming=streaming,
+            session_id=session_id,
+            seed=seed,
         )
 
         if self._lightning_enabled:
@@ -3145,6 +3159,8 @@ class QwenTTSService(BaseService):
         instruct: Optional[str] = None,
         emotion_preset: Optional[str] = None,
         streaming: bool = True,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Generate speech using a fine-tuned optimized voice checkpoint.
@@ -3183,6 +3199,8 @@ class QwenTTSService(BaseService):
             instruct=instruct,
             streaming=streaming,
             checkpoint_path=checkpoint_path,  # Custom checkpoint for optimized voice
+            session_id=session_id,
+            seed=seed,
         )
 
         self.logger.info(f"Generating with optimized voice: {speaker_name} from {checkpoint_path}")
@@ -3522,6 +3540,8 @@ class QwenTTSService(BaseService):
         emotion_preset: Optional[str] = None,
         emotion: Optional[str] = None,
         streaming: bool = True,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Generate speech using a saved voice embedding (QA5).
@@ -3564,7 +3584,7 @@ class QwenTTSService(BaseService):
 
         if self._lightning_enabled:
             lightning_response = await self._generate_lightning_from_embedding(
-                resolved_path, text, language
+                resolved_path, text, language, session_id=session_id, seed=seed
             )
             if lightning_response is not None:
                 return lightning_response
@@ -3620,6 +3640,8 @@ class QwenTTSService(BaseService):
             instruct=instruct,
             streaming=streaming,
             voice_clone_prompt=[voice_clone_prompt],  # Wrap in list
+            session_id=session_id,
+            seed=seed,
         )
 
         emotion_info = f" (emotion: {emotion})" if emotion else ""
@@ -3636,7 +3658,9 @@ class QwenTTSService(BaseService):
             if not response.success and self._is_embedding_tier_mismatch_error(response.error_message):
                 return await self._fallback_to_source_audio(
                     resolved_path, text, language, streaming,
-                    voice_clone_prompt.ref_text if voice_clone_prompt else None
+                    voice_clone_prompt.ref_text if voice_clone_prompt else None,
+                    session_id=session_id,
+                    seed=seed,
                 )
 
             return response
@@ -3646,7 +3670,9 @@ class QwenTTSService(BaseService):
             if self._is_embedding_tier_mismatch_error(str(e)):
                 return await self._fallback_to_source_audio(
                     resolved_path, text, language, streaming,
-                    voice_clone_prompt.ref_text if voice_clone_prompt else None
+                    voice_clone_prompt.ref_text if voice_clone_prompt else None,
+                    session_id=session_id,
+                    seed=seed,
                 )
             raise
 
@@ -3764,7 +3790,9 @@ class QwenTTSService(BaseService):
         text: str,
         language: str,
         streaming: bool,
-        ref_text: Optional[str] = None
+        ref_text: Optional[str] = None,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> QwenTTSResponse:
         """
         Fall back to real-time voice cloning using source_audio.wav.
@@ -3825,7 +3853,9 @@ class QwenTTSService(BaseService):
             ref_text=ref_text or "",
             language=language,
             streaming=streaming,
-            x_vector_only_mode=use_xvector
+            x_vector_only_mode=use_xvector,
+            session_id=session_id,
+            seed=seed,
         )
 
     async def _generate(self, request: QwenTTSRequest) -> QwenTTSResponse:
@@ -4278,6 +4308,7 @@ class QwenTTSService(BaseService):
                         streaming=False,  # Individual chunks use batch
                         checkpoint_path=request.checkpoint_path,
                         voice_clone_prompt=request.voice_clone_prompt,
+                        seed=request.seed,
                         # Story 20.2 review: this copy drops nothing that
                         # decides whether audio reaches a user. Harmless
                         # today (the copy only reaches ``_generate_sync``,
@@ -4829,6 +4860,7 @@ class QwenTTSService(BaseService):
             pass
 
         def _run_talker() -> None:
+            self._seed_sampling(request)
             # Story 20.1 (TTFA spike) segment boundary #1a — the talker
             # thread has been scheduled and is about to enter the qwen-tts
             # wrapper's preprocessing. The interval
@@ -5934,7 +5966,12 @@ class QwenTTSService(BaseService):
                 )
 
     async def _generate_lightning_from_embedding(
-        self, embedding_file: Path, text: str, language: str
+        self,
+        embedding_file: Path,
+        text: str,
+        language: str,
+        session_id: Optional[str] = None,
+        seed: Optional[int] = None,
     ) -> Optional["QwenTTSResponse"]:
         """Speak a Voice Design Studio (embedding) voice with Lightning.
 
@@ -5983,6 +6020,8 @@ class QwenTTSService(BaseService):
             ref_audio=source_audio,
             ref_text=ref_text,
             x_vector_only_mode=not ref_text,
+            session_id=session_id,
+            seed=seed,
         )
         return await self._generate_lightning(request, prompt_cache=embedding_file)
 
@@ -6131,9 +6170,15 @@ class QwenTTSService(BaseService):
                     request.ref_text or ""
                 ).strip()
 
+                # Passed only when asked for, so an engine build without the
+                # seed entry point keeps working for ordinary lines.
+                seeded = {} if request.seed is None else {"seed": int(request.seed)}
+
                 def _run() -> None:
                     if use_xvector:
-                        _on_chunk(engine.synthesize_xvector(request.text, ref_audio))
+                        _on_chunk(
+                            engine.synthesize_xvector(request.text, ref_audio, **seeded)
+                        )
                     else:
                         engine.synthesize_icl_stream(
                             request.text,
@@ -6143,6 +6188,7 @@ class QwenTTSService(BaseService):
                             ensure_ref_code_file(
                                 ref_audio, prompt_cache=prompt_cache
                             ),
+                            **seeded,
                         )
 
                 loop = asyncio.get_running_loop()
@@ -6249,6 +6295,26 @@ class QwenTTSService(BaseService):
                 self._current_generation_task = None
             if sid is not None and self._current_session_id == sid:
                 self._current_session_id = None
+
+    async def unload_models(self) -> Tuple[bool, str]:
+        """Free the GPU: unload whichever engine is loaded (local API).
+
+        Waits for a line in flight to finish first. Nothing else changes: the
+        next generation loads what it needs again, as on first use. Returns
+        ``(ok, reason)``.
+        """
+        if self._engine_is_stalled():
+            return False, _ENGINE_STALLED_MESSAGE
+        semaphore = self._request_semaphore
+        if semaphore is None or not self.is_running():
+            return False, "TTS service is not running."
+        async with semaphore:
+            await self._release_lightning_for_standard_engine()
+            unloaded = await self._model_registry.unload_all()
+        if not unloaded:
+            return False, "A model could not be unloaded; see myvoice.log."
+        self.logger.info("[QwenTTS] models unloaded on request")
+        return True, ""
 
     def _engine_is_stalled(self) -> bool:
         """True while a talker thread that outlived its generation is still
@@ -6615,6 +6681,23 @@ class QwenTTSService(BaseService):
             GenerationState.STREAMING
         )
 
+    def _seed_sampling(self, request: QwenTTSRequest) -> None:
+        """Reseed torch's samplers for a request that asked for a seed.
+
+        Called on the worker thread immediately before the model samples
+        (torch's generators are process-wide, and generations are serialized
+        by ``_request_semaphore``), so model loading or an earlier line cannot
+        shift the sequence. A request without a seed is left alone.
+        """
+        seed = getattr(request, "seed", None)
+        if seed is None:
+            return
+        import torch
+
+        torch.manual_seed(int(seed))
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(int(seed))
+
     def _generate_sync(self, request: QwenTTSRequest) -> Tuple[np.ndarray, int]:
         """
         Synchronous generation method (runs in thread pool).
@@ -6640,6 +6723,8 @@ class QwenTTSService(BaseService):
                 f"Model type mismatch: requested {request.model_type.display_name} "
                 f"but {current_model_type.display_name if current_model_type else 'None'} is loaded"
             )
+
+        self._seed_sampling(request)
 
         # Generate based on model type
         if request.model_type == QwenModelType.CUSTOM_VOICE:

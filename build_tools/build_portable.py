@@ -149,6 +149,18 @@ def _finish_portable(script_dir: Path, project_root: Path, dist_dir: Path) -> in
         print(f"  ⚠ Default voices not found at {default_voices_source}")
     print()
 
+    # Licence notices for the Lightning engine and its model must travel
+    # with the binaries; keep them visible at the top of the folder.
+    for notice in ("THIRD-PARTY-NOTICES.txt", "LICENSE"):
+        source = project_root / notice
+        if source.exists():
+            target = "LICENSE.txt" if notice == "LICENSE" else notice
+            shutil.copy2(source, dist_dir / target)
+            print(f"  ✓ Copied {target}")
+        else:
+            print(f"  ⚠ {notice} not found at {source}")
+    print()
+
     # Create README
     readme_content = """# MyVoice - Portable Distribution
 

@@ -7,7 +7,7 @@
 ; =============================================================================
 
 #define MyAppName "MyVoice"
-#define MyAppVersion "2.4.0"
+#define MyAppVersion "2.4.1"
 #define MyAppBuild "66"
 #define MyAppPublisher "MyVoice Development Team"
 #define MyAppURL "https://github.com/myvoice/myvoice"
@@ -143,6 +143,10 @@ Source: "..\build_tools\dist\MyVoice\_internal\*"; DestDir: "{app}\_internal"; F
 Source: "..\resources\readme.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\resources\license.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+; Lightning mode: MIT notices for qwen3-tts.cpp and ggml, Apache 2.0 for the
+; converted Qwen3-TTS weights. Their licences require the notice to travel
+; with the binaries; a copy at the install root keeps it visible.
+Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 ; NVIDIA CUDA Toolkit EULA — end-user-visible copy per NVIDIA EULA §1.1.2 #5
 ; (Story 18.5 AC #2). The bundled CUDA redistributable subset at

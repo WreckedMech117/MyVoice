@@ -9,7 +9,7 @@ Author: MyVoice Development Team
 License: MIT
 """
 
-__version__ = "2.4.0"
+__version__ = "2.4.1"
 __author__ = "MyVoice Development Team"
 __email__ = "support@myvoice.local"
 __license__ = "MIT"
