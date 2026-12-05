@@ -516,8 +516,6 @@ datas = [
     # Stylesheet files (if they exist)
     (str(myvoice_path / 'ui' / 'styles'), 'myvoice/ui/styles'),
 
-    # Voice files directory (sample voices)
-    (str(project_root / 'voice_files'), 'voice_files'),
 
     # Bundled Whisper models and assets
     (str(project_root / 'whisper_models'), 'whisper_models'),
@@ -533,6 +531,26 @@ for src, dst in datas:
         print(f"[SPEC] SKIPPING (not found): {src}")
 
 datas = filtered_datas
+
+# Voice files (sample voices). Added file by file, not as the whole folder:
+# the dev tree's voice_files/ is also a working folder for other local
+# projects, whose voices are named "mvp*" (any case) and must never ship.
+# Only top-level files are bundled; subfolders such as design_sessions/ and
+# embeddings/ are per-user state. The filter is scoped to voice_files/ ON
+# PURPOSE: _internal/transformers/models/mvp is a real library package.
+_voice_files_dir = project_root / 'voice_files'
+_voice_kept, _voice_skipped = 0, 0
+if _voice_files_dir.exists():
+    for _vf in sorted(_voice_files_dir.iterdir()):
+        if not _vf.is_file():
+            continue
+        if _vf.name.lower().startswith('mvp'):
+            _voice_skipped += 1
+            continue
+        datas.append((str(_vf), 'voice_files'))
+        _voice_kept += 1
+print(f"[SPEC] voice_files: bundling {_voice_kept} file(s), "
+      f"skipped {_voice_skipped} 'mvp*' file(s) from other projects")
 
 # Add Whisper assets (required for transcription)
 import sys

@@ -223,7 +223,10 @@ def _enumerate_wavs(target_dirs: Iterable[Path]) -> Dict[Path, List[Path]]:
         if not d.exists():
             logger.warning(f"target dir missing, skipping: {d}")
             continue
-        wavs = sorted(d.glob("*.wav"))
+        # "mvp*" voices belong to other local projects sharing the dev
+        # voice_files/ folder; they are not bundled (see myvoice.spec), so
+        # precomputing them only costs build time.
+        wavs = sorted(w for w in d.glob("*.wav") if not w.name.lower().startswith("mvp"))
         if wavs:
             out[d] = wavs
             logger.info(f"  {d}: {len(wavs)} .wav file(s)")
