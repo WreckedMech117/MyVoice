@@ -58,6 +58,41 @@ class TestVoiceSelectionFallback:
         assert result == "TestVoice"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("layout", [
+        # v3.0 tier layout, as Voice Design Studio saves a dual-tier clone.
+        # The reported case (2026-12-05): DarthVader with only these files
+        # fell back to Sarira-F on every restart.
+        ("neutral/1.7/embedding.pt", "neutral/0.6/embedding.pt"),
+        ("neutral/0.6/embedding.pt",),
+        ("neutral/embedding.pt",),   # v2.0
+        ("embedding.pt",),           # v1.0
+    ])
+    async def test_restore_embedding_voice_in_every_layout(
+        self, config_manager, temp_voice_dir, layout
+    ):
+        voice_dir = temp_voice_dir / "embeddings" / "DarthVader"
+        for rel in layout:
+            (voice_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            (voice_dir / rel).write_bytes(b"PT")
+        config_manager._settings.selected_voice_profile = "DarthVader"
+
+        result = await config_manager.restore_voice_selection()
+
+        assert result == "DarthVader"
+        assert config_manager._settings.selected_voice_profile == "DarthVader"
+
+    @pytest.mark.asyncio
+    async def test_embedding_folder_without_embeddings_falls_back(
+        self, config_manager, temp_voice_dir
+    ):
+        voice_dir = temp_voice_dir / "embeddings" / "Hollow" / "neutral"
+        voice_dir.mkdir(parents=True)
+        (voice_dir / "source_audio.wav").write_bytes(b"RIFF")
+        config_manager._settings.selected_voice_profile = "Hollow"
+
+        assert await config_manager.restore_voice_selection() == "Sarira-F"
+
+    @pytest.mark.asyncio
     async def test_fallback_to_bundled_when_voice_missing(self, config_manager, temp_voice_dir):
         """Test fallback to bundled when selected voice is missing (FR47)."""
         # Select a voice that doesn't exist

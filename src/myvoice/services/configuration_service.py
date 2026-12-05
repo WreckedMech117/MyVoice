@@ -613,11 +613,14 @@ class ConfigurationManager(BaseService):
             # Check for embedding voices (they have embedding directories, not .wav files)
             embeddings_path = voice_files_path / "embeddings" / selected_profile
             if embeddings_path.exists() and embeddings_path.is_dir():
-                # Verify embedding has at least a neutral embedding or root embedding
-                has_embedding = (
-                    (embeddings_path / "neutral" / "embedding.pt").exists() or
-                    (embeddings_path / "embedding.pt").exists()
-                )
+                # Accept every layout the library scanner accepts: v1.0 root
+                # embedding.pt, v2.0 {emotion}/embedding.pt and v3.0
+                # {emotion}/{tier}/embedding.pt. Checking only the first two
+                # rejected every Voice Design Studio voice saved since the
+                # tier layout shipped, so the selection fell back to Sarira-F
+                # on every restart.
+                from myvoice.models.voice_profile import VoiceProfile
+                has_embedding = bool(VoiceProfile.detect_available_emotions(embeddings_path))
                 if has_embedding:
                     self.logger.info(f"Successfully restored embedding voice selection: {selected_profile}")
                     return selected_profile
