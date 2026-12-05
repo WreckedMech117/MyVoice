@@ -1400,10 +1400,18 @@ class VoiceProfile:
             if not isinstance(available_tiers, dict):
                 available_tiers = {}
 
+            # ref_text the embeddings were extracted with. The library scanner
+            # reads it from here; it used to be dropped, so every saved
+            # embedding voice loaded with transcription=None.
+            transcription = data.get("transcription")
+            if not isinstance(transcription, str) or not transcription.strip():
+                transcription = None
+
             return {
                 "version": version,
                 "name": name,
                 "description": description,
+                "transcription": transcription,
                 "available_emotions": available_emotions,
                 "available_tiers": available_tiers
             }

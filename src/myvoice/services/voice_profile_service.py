@@ -1532,6 +1532,10 @@ class VoiceProfileManager(BaseService):
         for voice_dir in embeddings_dir.iterdir():
             if not voice_dir.is_dir():
                 continue
+            # Hidden folders are Voice Design Studio save staging areas
+            # (".{name}.saving"), never voices in their own right.
+            if voice_dir.name.startswith("."):
+                continue
 
             voice_name = voice_dir.name
 
@@ -1563,17 +1567,22 @@ class VoiceProfileManager(BaseService):
                     self.logger.debug(f"No embeddings found in {voice_dir}, skipping")
                     continue
 
-                # Determine embedding path (for compatibility with create_embedding_profile)
-                # Use the base directory for v2.0, or specific file for legacy
-                if len(available_emotions) > 1 or (
-                    len(available_emotions) == 1 and
-                    (voice_dir / available_emotions[0] / "embedding.pt").exists()
-                ):
-                    # v2.0 structure: use directory path
+                # Determine embedding path (for compatibility with create_embedding_profile).
+                # Emotion-folder layouts (v2.0 {emotion}/embedding.pt and v3.0
+                # {emotion}/{tier}/embedding.pt) use the voice directory; only a
+                # voice with nothing but a root embedding.pt is legacy v1.0.
+                # A single-emotion v3.0 voice (the Clone path's normal output)
+                # used to fall through to the legacy branch and be rejected
+                # because the root embedding.pt it pointed at never exists.
+                available_tiers = VoiceProfile.detect_available_tiers(voice_dir)
+                uses_emotion_folders = any(
+                    (voice_dir / emotion).is_dir() for emotion in available_tiers
+                )
+                legacy_root = voice_dir / "embedding.pt"
+                if uses_emotion_folders or not legacy_root.exists():
                     embedding_path = voice_dir
                 else:
-                    # Legacy structure: use root embedding.pt
-                    embedding_path = voice_dir / "embedding.pt"
+                    embedding_path = legacy_root
 
                 # Load and parse metadata
                 metadata_file = voice_dir / "metadata.json"
@@ -1614,6 +1623,9 @@ class VoiceProfileManager(BaseService):
                     description=description,
                     preview_audio_path=preview_path,
                     available_emotions=available_emotions,
+                    available_tiers={
+                        e: t for e, t in available_tiers.items() if e in available_emotions
+                    },
                     transcription=transcription
                 )
 
