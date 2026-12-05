@@ -132,6 +132,17 @@ Name: "vbcable"; Description: "Install VB-Audio Cable (required for microphone r
 ; =============================================================================
 
 [Files]
+; VB-Cable helper scripts, pulled out at runtime with ExtractTemporaryFile.
+; THESE MUST STAY FIRST. With SolidCompression=yes every file shares one
+; LZMA2 stream, and ExtractTemporaryFile decompresses everything listed
+; before the requested file. Listed after _internal (~5 GB) they made the
+; "Checking Audio Configuration" step sit for minutes before the Tasks page.
+; Inno Setup's ExtractTemporaryFile docs: list such files at the top of
+; [Files] when solid compression is on.
+Source: "..\src\install_files\check_virtual_cable.ps1"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "..\src\install_files\download_vbcable.ps1"; DestDir: "{tmp}"; Flags: dontcopy; Tasks: vbcable
+Source: "..\src\install_files\install_vbcable.ps1"; DestDir: "{tmp}"; Flags: dontcopy; Tasks: vbcable
+
 ; Main application executable
 Source: "..\build_tools\dist\MyVoice\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -160,10 +171,6 @@ Source: "..\src\install_files\default_voices\*"; DestDir: "{app}\voice_files"; F
 ; NOTE: Quick Speak default profile is created automatically on first boot
 ; No need to ship a pre-configured CSV file
 
-; VB-Cable installation scripts (copied to temp, deleted after install)
-Source: "..\src\install_files\check_virtual_cable.ps1"; DestDir: "{tmp}"; Flags: dontcopy
-Source: "..\src\install_files\download_vbcable.ps1"; DestDir: "{tmp}"; Flags: dontcopy; Tasks: vbcable
-Source: "..\src\install_files\install_vbcable.ps1"; DestDir: "{tmp}"; Flags: dontcopy; Tasks: vbcable
 
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 ; NOTE: Legacy GPT-SoVITS files (7zr.exe, extract_7z.ps1, run_go_api_hidden.vbs) are no longer needed
@@ -274,9 +281,11 @@ begin
 
   // Create and show progress page
   ProgressPage := CreateOutputProgressPage('Checking Audio Configuration',
-    'Detecting virtual audio devices...');
-  ProgressPage.SetText('Scanning audio drivers...', 'This may take a few moments.');
-  ProgressPage.SetProgress(50, 100);
+    'Looking for an installed virtual audio cable (VB-Audio)...');
+  ProgressPage.SetText('Scanning audio devices...', 'This usually takes a few seconds.');
+  // Marquee bar: the check is a single external process with no
+  // intermediate progress, so a moving bar shows the step is working.
+  ProgressPage.ProgressBar.Style := npbstMarquee;
   ProgressPage.Show;
 
   try
@@ -287,7 +296,7 @@ begin
 
     // Run detection script
     if Exec('powershell.exe',
-      '-ExecutionPolicy Bypass -NoProfile -File "' + CheckScript + '"',
+      '-ExecutionPolicy Bypass -NoProfile -NonInteractive -File "' + CheckScript + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
       // Exit code 0 = found, 1 = not found
@@ -304,7 +313,6 @@ begin
     end;
 
     VirtualCableCheckDone := True;
-    ProgressPage.SetProgress(100, 100);
   finally
     ProgressPage.Hide;
   end;
