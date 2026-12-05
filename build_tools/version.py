@@ -31,7 +31,7 @@ from typing import Tuple
 VERSION_MAJOR = 2
 VERSION_MINOR = 4
 VERSION_PATCH = 1
-VERSION_BUILD = 67  # Auto-incremented on each build
+VERSION_BUILD = 68  # Auto-incremented on each build
 
 # Derived version strings
 VERSION = f"{VERSION_MAJOR}.{VERSION_MINOR}.{VERSION_PATCH}"
