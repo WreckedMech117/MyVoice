@@ -1036,6 +1036,7 @@ class VoiceDesignStudioDialog(QDialog):
         # Start extraction
         tier_msg = "both tiers" if self.refinement_panel.is_dual_tier_enabled() else f"{current_tier_short} tier"
         self.refinement_panel.set_extracting(True, f"Starting extraction ({tier_msg})...")
+        self._last_extracted_tiers = None
 
         self._batch_extraction_state = {
             'tasks': extraction_tasks,
@@ -1043,6 +1044,12 @@ class VoiceDesignStudioDialog(QDialog):
             'total': len(extraction_tasks),
             'emotions': emotions,  # For tracking per-emotion completion
             'completed_emotions': set(),  # Track which emotions are fully done
+            'succeeded_steps': 0,
+            'failed_steps': 0,
+            # emotion -> tiers this run actually wrote. Save copies exactly
+            # these, never whatever older tier files the persistent session
+            # folder still holds from an earlier extraction.
+            'extracted_tiers': {},
             'cancelled': False,
             'dual_tier': self.refinement_panel.is_dual_tier_enabled(),
             'current_tier': current_tier,
@@ -1062,15 +1069,16 @@ class VoiceDesignStudioDialog(QDialog):
         index = state['current_index']
         emotion, tier, tier_short = tasks[index]
 
-        # Calculate display progress based on emotions, not individual tier tasks
-        emotions_count = len(state['emotions'])
-        emotion_index = state['emotions'].index(emotion) + 1
         tier_suffix = f" ({tier_short})" if state['dual_tier'] else ""
 
         self.logger.debug(f"Extracting embedding for {emotion}{tier_suffix} ({index + 1}/{state['total']})")
 
-        # Update UI - show emotion progress
-        self.refinement_panel.set_extraction_progress(emotion_index, emotions_count, f"{emotion}{tier_suffix}")
+        # Progress counts finished steps (emotion x tier), so the bar starts at
+        # 0 % and reaches 100 % only after the last step completes.
+        self.refinement_panel.set_extraction_progress(
+            index, state['total'], emotion,
+            tier_label=f"{tier_short}B" if state['dual_tier'] else "",
+        )
 
         # Only mark as extracting on first tier for this emotion
         if emotion not in state['completed_emotions']:
@@ -1230,6 +1238,9 @@ class VoiceDesignStudioDialog(QDialog):
             self.logger.info(f"{emotion} fully extracted for all tiers")
 
         # Move to next task
+        state['succeeded_steps'] += 1
+        if tier_short:
+            state['extracted_tiers'].setdefault(emotion, []).append(tier_short)
         state['current_index'] += 1
         self._extract_next_emotion_embedding()
 
@@ -1242,14 +1253,21 @@ class VoiceDesignStudioDialog(QDialog):
         # Continue with next emotion
         state = getattr(self, '_batch_extraction_state', None)
         if state:
+            state['failed_steps'] = state.get('failed_steps', 0) + 1
             state['current_index'] += 1
             self._extract_next_emotion_embedding()
 
     def _finish_batch_extraction(self):
         """Finish batch extraction and generate preview."""
-        self.logger.info("Batch extraction complete")
+        state = getattr(self, '_batch_extraction_state', None) or {}
+        succeeded = state.get('succeeded_steps', 0)
+        failed = state.get('failed_steps', 0)
+        self.logger.info(
+            f"Batch extraction complete: {succeeded} succeeded, {failed} failed"
+        )
 
-        self.refinement_panel.finish_extraction()
+        self.refinement_panel.finish_extraction(completed=succeeded, failed=failed)
+        self._last_extracted_tiers = dict(state.get('extracted_tiers', {}))
         self._batch_extraction_state = None
 
         # Generate preview using neutral embedding
@@ -1371,62 +1389,69 @@ class VoiceDesignStudioDialog(QDialog):
         # Start save
         self.refinement_panel.set_saving(True, "Saving voice...")
 
+        # Write into a hidden staging folder, then swap it into place. A
+        # replace therefore drops emotions/tiers the old voice had but the new
+        # one does not, and a failed save never leaves a half-written voice
+        # (or a half-overwritten old one) in the library.
+        staging_dir = save_dir.parent / f".{voice_name}.saving"
+
         try:
-            # Create voice directory
-            save_dir.mkdir(parents=True, exist_ok=True)
+            if staging_dir.exists():
+                shutil.rmtree(staging_dir)
+            staging_dir.mkdir(parents=True)
 
-            # Get audio paths from refinement panel
-            audio_paths = self.refinement_panel.get_audio_paths()
-
-            # Determine which tiers were extracted
-            tiers_extracted = []
+            # Tiers to save per emotion: what the last extraction run produced.
+            # Fallback (no run recorded in this dialog): probe the session
+            # folder, current tier first.
+            last_run = getattr(self, '_last_extracted_tiers', None) or {}
             current_tier = "quality"
             if self._tts_service:
                 current_tier = self._tts_service.get_quality_tier()
             current_tier_short = "1.7" if current_tier == "quality" else "0.6"
-            tiers_extracted.append(current_tier_short)
-
-            # Check if dual-tier extraction was done by looking for other tier embeddings
             other_tier_short = "0.6" if current_tier_short == "1.7" else "1.7"
-            # Check first emotion for other tier embedding
-            if selected_emotions:
-                other_tier_path = self._session_manager.get_emotion_embedding_path(
-                    selected_emotions[0], tier=other_tier_short
-                )
-                if other_tier_path.exists():
-                    tiers_extracted.append(other_tier_short)
 
-            self.logger.debug(f"Tiers to save: {tiers_extracted}")
+            def _tiers_for(emotion):
+                if last_run:
+                    return last_run.get(emotion, [])
+                return [current_tier_short, other_tier_short]
+
+            self.logger.debug(f"Tiers to save: {last_run or 'probe session folder'}")
 
             # Copy embeddings and audio for each emotion
+            available_tiers = {}
             for emotion in selected_emotions:
-                # Create emotion subfolder
-                emotion_dir = save_dir / emotion
+                emotion_dir = staging_dir / emotion
                 emotion_dir.mkdir(exist_ok=True)
 
-                # Copy tier-specific embeddings
-                for tier_short in tiers_extracted:
+                copied_tiers = []
+                for tier_short in _tiers_for(emotion):
                     src_embedding = self._session_manager.get_emotion_embedding_path(emotion, tier=tier_short)
                     if src_embedding.exists():
-                        # Create tier subfolder
                         tier_dir = emotion_dir / tier_short
                         tier_dir.mkdir(exist_ok=True)
-                        dest_embedding = tier_dir / "embedding.pt"
-                        shutil.copy2(src_embedding, dest_embedding)
+                        shutil.copy2(src_embedding, tier_dir / "embedding.pt")
+                        copied_tiers.append(tier_short)
                         self.logger.debug(f"Copied {emotion}/{tier_short} embedding")
+                if copied_tiers:
+                    available_tiers[emotion] = copied_tiers
 
                 # Copy source audio (shared at emotion level)
                 src_source_audio = self._session_manager.get_emotion_source_audio_path(emotion)
                 if src_source_audio.exists():
-                    dest_source_audio = emotion_dir / "source_audio.wav"
-                    shutil.copy2(src_source_audio, dest_source_audio)
+                    shutil.copy2(src_source_audio, emotion_dir / "source_audio.wav")
                     self.logger.debug(f"Copied {emotion} source audio")
+
+            if "neutral" not in available_tiers:
+                raise RuntimeError(
+                    "No Neutral embedding was found in this session. "
+                    "Click 'Extract All Embeddings' again, then save."
+                )
+            saved_emotions = [e for e in selected_emotions if e in available_tiers]
 
             # Copy preview audio if exists
             preview_path = self._session_manager.session_dir / "refinement_preview.wav"
             if preview_path.exists():
-                dest_preview = save_dir / "preview.wav"
-                shutil.copy2(preview_path, dest_preview)
+                shutil.copy2(preview_path, staging_dir / "preview.wav")
 
             # Create metadata.json with tier-aware schema (v3.0)
             description = self.refinement_panel.get_voice_description()
@@ -1438,26 +1463,26 @@ class VoiceDesignStudioDialog(QDialog):
             if session_data:
                 transcription = session_data.get("clone_transcript") or session_data.get("preview_text")
 
-            # Build available_tiers mapping: {emotion: [tiers]}
-            available_tiers = {}
-            for emotion in selected_emotions:
-                available_tiers[emotion] = tiers_extracted
-
+            now = datetime.now().isoformat()
             metadata = {
                 "version": "3.0",
                 "name": voice_name,
                 "description": description,
                 "transcription": transcription,  # ref_text for TTS generation
                 "voice_type": "embedding",
-                "available_emotions": selected_emotions,
+                "available_emotions": saved_emotions,
                 "available_tiers": available_tiers,
                 "emotion_capable": True,
-                "created_at": datetime.now().isoformat(),
-                "updated_at": datetime.now().isoformat(),
+                "created_at": now,
+                "updated_at": now,
             }
-            metadata_path = save_dir / "metadata.json"
-            with open(metadata_path, 'w', encoding='utf-8') as f:
+            with open(staging_dir / "metadata.json", 'w', encoding='utf-8') as f:
                 json.dump(metadata, f, indent=2, ensure_ascii=False)
+
+            # Swap the staged voice into place
+            if save_dir.exists():
+                shutil.rmtree(save_dir)
+            staging_dir.rename(save_dir)
 
             # Success
             self.refinement_panel.set_save_complete(voice_name)
@@ -1467,11 +1492,45 @@ class VoiceDesignStudioDialog(QDialog):
             # QA Round 2 Item #4: Change Cancel to Close after successful save
             self.cancel_button.setText("Close")
 
-            self.logger.info(f"Voice '{voice_name}' saved to {save_dir} with {len(selected_emotions)} emotions")
+            self.logger.info(
+                f"Voice '{voice_name}' saved to {save_dir} with emotions "
+                f"{saved_emotions}, tiers {available_tiers}"
+            )
 
         except Exception as e:
             self.logger.error(f"Failed to save voice: {e}")
             self.refinement_panel.set_save_error(str(e))
+            try:
+                if staging_dir.exists():
+                    shutil.rmtree(staging_dir)
+            except OSError as cleanup_error:
+                self.logger.warning(f"Could not remove staging folder {staging_dir}: {cleanup_error}")
+            return
+
+        self._show_save_complete_prompt(voice_name)
+
+    def _show_save_complete_prompt(self, voice_name: str):
+        """
+        Tell the user the voice is saved and offer to close the studio.
+
+        Closing the studio is what triggers the Voice Library rescan, so
+        "Done" is the path that makes the new voice appear in the list.
+        """
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Voice Saved")
+        box.setText(f"Voice '{voice_name}' was saved.")
+        box.setInformativeText(
+            "Click Done to close the Voice Design Studio. The voice will then "
+            "appear in your Voice Library."
+        )
+        done_button = box.addButton("Done", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Keep Editing", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(done_button)
+        box.exec()
+        if box.clickedButton() is done_button:
+            self.dialog_closing.emit(False)
+            self.accept()
 
     # =========================================================================
     # QA8: From Sample tab removed - clone functionality moved to Clone sub-tab

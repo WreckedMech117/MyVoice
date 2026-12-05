@@ -761,28 +761,40 @@ class RefinementPanel(QWidget):
         self.save_button.setEnabled(False)
 
         if is_extracting:
+            self.extract_progress.setValue(0)
             self.extract_status.setText(message or "Extracting embeddings...")
             self.extract_status.setStyleSheet("color: blue;")
         else:
             self._update_extract_button_state()
             self._update_save_button_state()
 
-    def set_extraction_progress(self, current: int, total: int, emotion: str = ""):
+    def set_extraction_progress(
+        self, completed: int, total: int, emotion: str = "", tier_label: str = ""
+    ):
         """
         Update extraction progress.
 
+        The bar reports *finished* steps, so it starts at 0 % and only reaches
+        100 % when the last step is done. (It used to be fed the 1-based index of
+        the step about to start, so a single-sample clone read 100 % before any
+        extraction had run.)
+
         Args:
-            current: Current item being processed (1-based)
-            total: Total items to process
-            emotion: Current emotion being processed
+            completed: Number of extraction steps already finished (0-based)
+            total: Total extraction steps (emotions x tiers)
+            emotion: Emotion of the step now starting
+            tier_label: Optional tier display text for that step, e.g. "1.7B"
         """
-        progress = int((current / total) * 100) if total > 0 else 0
-        self.extract_progress.setValue(progress)
+        progress = int((completed / total) * 100) if total > 0 else 0
+        self.extract_progress.setValue(max(0, min(progress, 100)))
 
         if emotion:
             config = EMOTION_CONFIG.get(emotion, {})
             name = config.get("name", emotion)
-            self.extract_status.setText(f"Extracting {name} ({current}/{total})...")
+            tier_text = f" ({tier_label})" if tier_label else ""
+            self.extract_status.setText(
+                f"Extracting {name}{tier_text}: step {completed + 1} of {total}..."
+            )
 
     def set_emotion_extracting(self, emotion: str):
         """Set a specific emotion to extracting state."""
@@ -803,12 +815,26 @@ class RefinementPanel(QWidget):
         if row:
             row.set_error(error_message)
 
-    def finish_extraction(self):
-        """Mark extraction as finished."""
+    def finish_extraction(self, completed: int = 0, failed: int = 0):
+        """
+        Mark extraction as finished.
+
+        Args:
+            completed: Extraction steps that succeeded
+            failed: Extraction steps that failed
+        """
         self._is_extracting = False
+        self.extract_progress.setValue(100)
         self.extract_progress.setVisible(False)
-        self.extract_status.setText("All embeddings extracted successfully.")
-        self.extract_status.setStyleSheet("color: green;")
+        if failed:
+            self.extract_status.setText(
+                f"Extraction finished with errors: {completed} succeeded, {failed} failed."
+            )
+            self.extract_status.setStyleSheet("color: #b36b00;")
+        else:
+            suffix = f" ({completed} of {completed})" if completed else ""
+            self.extract_status.setText(f"All embeddings extracted successfully{suffix}.")
+            self.extract_status.setStyleSheet("color: green;")
         self._update_extract_button_state()
         self._update_save_button_state()
 
