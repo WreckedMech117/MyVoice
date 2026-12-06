@@ -32,6 +32,15 @@ For the portable .zip, system requirements, and the feature guide, visit **[myvo
 
 ## What's New in 2.4.1
 
+**Update, December 6th 2026 (build 68):**
+
+- **Cloned voices appear in the Voice Library** — a Voice Design Studio clone saved with one emotion was hidden from the library, even after Refresh. Save now ends with a "Voice Saved" prompt, Replace swaps the old voice out cleanly, and the clone's transcript loads with it.
+- **Real extraction progress** — the bar counts each extraction step instead of reading 100 % at the start, and failed steps are reported.
+- **Your selected voice is remembered** — Voice Design Studio voices no longer fall back to Sarira-F when you reopen MyVoice.
+- **Faster install** — the installer's "Checking Audio Configuration" step takes seconds instead of minutes, with a moving progress bar.
+
+**From the November 30th release:**
+
 - **Local API speaks every voice type** — cloned, Voice Design Studio, designed and optimized voices used to fail with "Unsupported speakers"; only bundled voices worked. The API now picks the model by voice type, as the desktop app does.
 - **Local API additions** — `POST /v1/voices/rescan` (pick up voices added on disk), `POST /v1/models/unload` (free the GPU; the next request reloads), and an optional `seed` on `/v1/audio/speech` (the same request and seed repeat on the same machine, model and `stream` setting).
 - **Licence notices for Lightning mode** — `THIRD-PARTY-NOTICES.txt` now ships with the installer and the portable zip (qwen3-tts.cpp, ggml, and the converted Qwen3-TTS weights). 2.4.0 left it out.
