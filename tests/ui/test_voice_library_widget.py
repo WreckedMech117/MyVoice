@@ -347,3 +347,93 @@ class TestVoiceLibraryWidgetServiceIntegration:
 
         # Should still have same count after refresh
         assert widget.voice_list.count() == initial_count
+
+
+class TestDeleteVoiceKeepsSharedFolder:
+    """Deleting one voice must never remove the shared voice_files folder.
+
+    Regression: a flat-file voice's parent is voice_files itself, and the old
+    code rmtree'd file_path.parent, wiping every voice the user had.
+    """
+
+    @staticmethod
+    def _delete(widget, profile):
+        from PyQt6.QtWidgets import QMessageBox
+        with patch(
+            "myvoice.ui.components.voice_library_widget.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ), patch(
+            "myvoice.ui.components.voice_library_widget.QMessageBox.critical"
+        ) as critical:
+            widget._delete_voice(profile)
+        return critical
+
+    @staticmethod
+    def _profile(name, voice_type, file_path=None, checkpoint_path=None):
+        profile = MagicMock(spec=VoiceProfile)
+        profile.name = name
+        profile.voice_type = voice_type
+        profile.file_path = file_path
+        profile.checkpoint_path = checkpoint_path
+        return profile
+
+    @pytest.mark.parametrize("voice_type", [VoiceType.CLONED, VoiceType.DESIGNED])
+    def test_flat_voice_deletes_only_its_own_files(self, widget, tmp_path, voice_type):
+        voice_files = tmp_path / "voice_files"
+        voice_files.mkdir()
+        own = [
+            "Anna-Menacing.wav", "Anna-Menacing.txt",
+            "Anna-Menacing.quality.pt", "Anna-Menacing.quality.pt.meta.json",
+            "Anna-Menacing.small.pt", "Anna-Menacing.small.pt.meta.json",
+        ]
+        others = [
+            "Anna-F.wav", "Anna-F.txt", "Anna-F.quality.pt",
+            "Anna-Menacing-2.wav", "Anna-Menacing-2.txt",
+        ]
+        for name in own + others:
+            (voice_files / name).write_bytes(b"x")
+        (voice_files / "embeddings" / "Other").mkdir(parents=True)
+
+        profile = self._profile(
+            "Anna-Menacing", voice_type, file_path=voice_files / "Anna-Menacing.wav"
+        )
+        critical = self._delete(widget, profile)
+
+        critical.assert_not_called()
+        assert voice_files.is_dir()
+        assert (voice_files / "embeddings" / "Other").is_dir()
+        for name in own:
+            assert not (voice_files / name).exists(), name
+        for name in others:
+            assert (voice_files / name).exists(), name
+
+    def test_embedding_voice_deletes_only_its_folder(self, widget, tmp_path):
+        embeddings = tmp_path / "voice_files" / "embeddings"
+        mine = embeddings / "Mine"
+        other = embeddings / "Other"
+        for d in (mine, other):
+            (d / "neutral").mkdir(parents=True)
+            (d / "neutral" / "embedding.pt").write_bytes(b"x")
+
+        profile = self._profile("Mine", VoiceType.EMBEDDING, checkpoint_path=mine)
+        critical = self._delete(widget, profile)
+
+        critical.assert_not_called()
+        assert not mine.exists()
+        assert other.is_dir()
+        assert embeddings.is_dir()
+
+    @pytest.mark.parametrize("which", ["embeddings", "voice_files"])
+    def test_embedding_pointing_at_shared_folder_is_refused(self, widget, tmp_path, which):
+        voice_files = tmp_path / "voice_files"
+        embeddings = voice_files / "embeddings"
+        (embeddings / "Other").mkdir(parents=True)
+        (voice_files / "Anna-F.wav").write_bytes(b"x")
+        target = embeddings if which == "embeddings" else voice_files
+
+        profile = self._profile("Broken", VoiceType.EMBEDDING, checkpoint_path=target)
+        critical = self._delete(widget, profile)
+
+        critical.assert_called_once()
+        assert (embeddings / "Other").is_dir()
+        assert (voice_files / "Anna-F.wav").exists()
