@@ -28,6 +28,30 @@ if TYPE_CHECKING:
 from myvoice.models.voice_profile import VoiceProfile, VoiceType
 
 
+# Prompt-cache tiers written next to a voice's audio as <stem>.<tier>.pt
+_PROMPT_CACHE_TIERS = ("quality", "small")
+
+
+def _voice_owned_files(audio_path: Path) -> List[Path]:
+    """Files that belong to one flat-file voice: audio, transcript, prompt caches."""
+    stem = audio_path.stem
+    folder = audio_path.parent
+    files = [audio_path, folder / f"{stem}.txt"]
+    for tier in _PROMPT_CACHE_TIERS:
+        files.append(folder / f"{stem}.{tier}.pt")
+        files.append(folder / f"{stem}.{tier}.pt.meta.json")
+    return files
+
+
+def _is_safe_voice_subdir(directory: Path) -> bool:
+    """True only for a per-voice folder directly inside an ``embeddings`` folder."""
+    try:
+        target = directory.resolve()
+    except OSError:
+        return False
+    return target.parent.name == "embeddings" and target.name not in ("", "embeddings")
+
+
 class VoiceListItem(QListWidgetItem):
     """
     Custom list widget item for voice profiles.
@@ -508,23 +532,24 @@ class VoiceLibraryWidget(QWidget):
             # EMBEDDING voices use checkpoint_path (embedding directory)
             # Other voices use file_path (audio file)
             if profile.voice_type == VoiceType.EMBEDDING:
-                # Embedding voice - delete the embedding directory
+                # Embedding voice - delete its own embedding directory only
                 embedding_dir = profile.checkpoint_path
                 if embedding_dir and embedding_dir.exists() and embedding_dir.is_dir():
+                    if not _is_safe_voice_subdir(embedding_dir):
+                        raise RuntimeError(
+                            f"Refusing to delete shared folder: {embedding_dir}"
+                        )
                     shutil.rmtree(embedding_dir)
                     self.logger.info(f"Deleted embedding directory: {embedding_dir}")
                 else:
                     self.logger.warning(f"Embedding directory not found: {embedding_dir}")
-            else:
-                # Regular voice - delete directory or file
-                voice_dir = profile.file_path.parent
-                if voice_dir.exists() and voice_dir.is_dir():
-                    shutil.rmtree(voice_dir)
-                    self.logger.info(f"Deleted voice directory: {voice_dir}")
-                elif profile.file_path.exists():
-                    # Single file voice
-                    profile.file_path.unlink()
-                    self.logger.info(f"Deleted voice file: {profile.file_path}")
+            elif profile.file_path is not None:
+                # File voice - voice_files is a flat folder shared by every
+                # voice, so delete only this voice's own files, never the folder.
+                for path in _voice_owned_files(profile.file_path):
+                    if path.is_file():
+                        path.unlink()
+                        self.logger.info(f"Deleted voice file: {path}")
 
             # Remove from profiles dict
             if profile.name in self._profiles:
