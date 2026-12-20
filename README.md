@@ -32,6 +32,10 @@ For the portable .zip, system requirements, and the feature guide, visit **[myvo
 
 ## What's New in 2.4.1
 
+**Update, December 20th 2026 (build 69):**
+
+- **Deleting a voice is safe again:** removing a voice from the Voice Library now deletes only that voice's files. In build 68 it could delete the whole voice folder, taking your other voices with it.
+
 **Update, December 6th 2026 (build 68):**
 
 - **Cloned voices appear in the Voice Library** — a Voice Design Studio clone saved with one emotion was hidden from the library, even after Refresh. Save now ends with a "Voice Saved" prompt, Replace swaps the old voice out cleanly, and the clone's transcript loads with it.
